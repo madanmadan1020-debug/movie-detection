@@ -1,5 +1,8 @@
 import { useState, useEffect } from "react"
 import "./App.css"
+import UploadBox from "./components/UploadBox"
+import VideoPreview from "./components/VideoPreview"
+import Result from "./components/Result"
 
 function App() {
   const [video, setVideo] = useState(null)
@@ -40,26 +43,13 @@ function App() {
           Upload a movie clip to identify the movie.
         </p>
 
-        <div className="upload-box">
-          <p>Select your video</p>
-
-          <input
-            type="file"
-            accept="video/*"
-            onChange={handleVideoChange}
-          />
-        </div>
+        <UploadBox onVideoChange={handleVideoChange} />
 
         <p>
           {video ? video.name : "No video selected"}
         </p>
 
-        {video && (
-          <video
-            src={videoUrl}
-            controls
-          />
-        )}
+        {video && <VideoPreview videoUrl={videoUrl} />}
 
         {video && (
           <button onClick={handleDetect}>
@@ -67,11 +57,7 @@ function App() {
           </button>
         )}
 
-        {result && (
-          <p className="result">
-            {result}
-          </p>
-        )}
+        <Result result={result} />
 
       </div>
     </div>
