@@ -8,6 +8,7 @@ function App() {
   const [video, setVideo] = useState(null)
   const [videoUrl, setVideoUrl] = useState(null)
   const [result, setResult] = useState("")
+  const [backendMessage, setBackendMessage] = useState("")
 
   useEffect(() => {
     if (!video) {
@@ -25,12 +26,46 @@ function App() {
 
   function handleVideoChange(event) {
     const selectedVideo = event.target.files[0]
+
     setVideo(selectedVideo)
     setResult("")
   }
 
-  function handleDetect() {
-    setResult("Detecting movie...")
+  async function handleDetect() {
+    if (!video) {
+      return
+    }
+
+    setResult("Uploading video...")
+
+    try {
+      const formData = new FormData()
+      formData.append("video", video)
+
+      const response = await fetch("http://localhost:5000/api/upload", {
+        method: "POST",
+        body: formData
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        setResult(data.message)
+        return
+      }
+
+      setResult(data.message)
+    } catch (error) {
+      console.error(error)
+      setResult("Failed to upload video")
+    }
+  }
+
+  async function testBackend() {
+    const response = await fetch("http://localhost:5000/api/test")
+    const data = await response.json()
+
+    setBackendMessage(data.message)
   }
 
   return (
@@ -58,6 +93,14 @@ function App() {
         )}
 
         <Result result={result} />
+
+        <button onClick={testBackend}>
+          Test Backend Connection
+        </button>
+
+        {backendMessage && (
+          <p>{backendMessage}</p>
+        )}
 
       </div>
     </div>
