@@ -1,6 +1,7 @@
 import express from "express"
 import cors from "cors"
 import multer from "multer"
+import { execFile } from "child_process"
 
 const app = express()
 
@@ -33,10 +34,35 @@ app.get("/api/test", (req, res) => {
 app.post("/api/upload", upload.single("video"), (req, res) => {
   console.log(req.file)
 
-  res.json({
-    message: "Video uploaded successfully!",
-    file: req.file
+  const videoPath = req.file.path
+  const outputPath = "frames/frame_%03d.jpg"
+
+  execFile(
+    "ffmpeg",
+    [
+      "-i",
+      videoPath,
+      "-vf",
+      "fps=1",
+      outputPath
+    ],
+    (error, stdout, stderr) => {
+      if (error) {
+  console.log("FFmpeg ERROR:")
+  console.log(stderr)
+
+  return res.status(500).json({
+    message: "Video processing failed"
   })
+}
+
+      console.log("Frames extracted successfully")
+
+      res.json({
+        message: "Video uploaded and frames extracted successfully!"
+      })
+    }
+  )
 })
 
 app.use((err, req, res, next) => {
