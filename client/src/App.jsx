@@ -9,6 +9,7 @@ function App() {
   const [videoUrl, setVideoUrl] = useState(null)
   const [result, setResult] = useState("")
   const [backendMessage, setBackendMessage] = useState("")
+  const [detectedMovie, setDetectedMovie] = useState("")
 
   useEffect(() => {
     if (!video) {
@@ -29,6 +30,7 @@ function App() {
 
     setVideo(selectedVideo)
     setResult("")
+    setDetectedMovie("")
   }
 
   async function handleDetect() {
@@ -37,15 +39,19 @@ function App() {
     }
 
     setResult("Uploading video...")
+    setDetectedMovie("")
 
     try {
       const formData = new FormData()
       formData.append("video", video)
 
-      const response = await fetch("http://localhost:5000/api/upload", {
-        method: "POST",
-        body: formData
-      })
+      const response = await fetch(
+        "http://localhost:5000/api/upload",
+        {
+          method: "POST",
+          body: formData
+        }
+      )
 
       const data = await response.json()
 
@@ -55,6 +61,10 @@ function App() {
       }
 
       setResult(data.message)
+
+      if (data.movie) {
+        setDetectedMovie(data.movie)
+      }
     } catch (error) {
       console.error(error)
       setResult("Failed to upload video")
@@ -62,10 +72,20 @@ function App() {
   }
 
   async function testBackend() {
-    const response = await fetch("http://localhost:5000/api/test")
-    const data = await response.json()
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/test"
+      )
 
-    setBackendMessage(data.message)
+      const data = await response.json()
+
+      setBackendMessage(data.message)
+    } catch (error) {
+      console.error(error)
+      setBackendMessage(
+        "Failed to connect to backend"
+      )
+    }
   }
 
   return (
@@ -78,13 +98,21 @@ function App() {
           Upload a movie clip to identify the movie.
         </p>
 
-        <UploadBox onVideoChange={handleVideoChange} />
+        <UploadBox
+          onVideoChange={handleVideoChange}
+        />
 
         <p>
-          {video ? video.name : "No video selected"}
+          {video
+            ? video.name
+            : "No video selected"}
         </p>
 
-        {video && <VideoPreview videoUrl={videoUrl} />}
+        {video && (
+          <VideoPreview
+            videoUrl={videoUrl}
+          />
+        )}
 
         {video && (
           <button onClick={handleDetect}>
@@ -93,6 +121,13 @@ function App() {
         )}
 
         <Result result={result} />
+
+        {detectedMovie && (
+          <div className="movie-result">
+            <h2>Detected Movie</h2>
+            <p>{detectedMovie}</p>
+          </div>
+        )}
 
         <button onClick={testBackend}>
           Test Backend Connection

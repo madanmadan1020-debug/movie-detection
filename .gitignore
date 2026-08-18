@@ -1,0 +1,35 @@
+# Node.js dependencies
+node_modules/
+
+# Environment files
+.env
+.env.*
+
+# Python virtual environment
+ml/venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Hugging Face / ML caches
+.cache/
+ml/.cache/
+
+# Uploaded videos
+server/uploads/
+
+# Extracted video frames
+server/frames/
+
+# Temporary files
+*.tmp
+*.temp
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
