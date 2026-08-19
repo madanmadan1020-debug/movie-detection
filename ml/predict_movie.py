@@ -1,308 +1,123 @@
-from transformers import CLIPProcessor, CLIPModel
-from PIL import Image
+import sys
+from pathlib import Path
 import torch
 import torch.nn.functional as F
-from pathlib import Path
-import sys
-
-
-# --------------------------------
-# 1. Get ML project directory
-# --------------------------------
+from transformers import CLIPProcessor, CLIPModel
+from PIL import Image
 
 BASE_DIR = Path(__file__).resolve().parent
 
-
 # --------------------------------
-# 2. Load CLIP
+# 1. Load CLIP Model & Processor
 # --------------------------------
+model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32")
+processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
 
-model = CLIPModel.from_pretrained(
-    "openai/clip-vit-base-patch32"
-)
-
-processor = CLIPProcessor.from_pretrained(
-    "openai/clip-vit-base-patch32"
-)
+# Use GPU if available for faster processing
+device = "cuda" if torch.cuda.is_available() else "cpu"
+model.to(device)
 
 
 # --------------------------------
-# 3. Convert image -> embedding
+# 2. Embedding Helper Functions
 # --------------------------------
-
-def get_image_embedding(image):
-    inputs = processor(
-        images=image,
-        return_tensors="pt"
-    )
-
+def get_image_embeddings(images):
+    """Processes a list of PIL images in a single batch."""
+    inputs = processor(images=images, return_tensors="pt").to(device)
     with torch.no_grad():
-
-        vision_output = model.vision_model(
-            pixel_values=inputs["pixel_values"]
-        )
-
-        embedding = model.visual_projection(
-            vision_output.pooler_output
-        )
-
-    embedding = F.normalize(
-        embedding,
-        p=2,
-        dim=-1
-    )
-
-    return embedding
-
-
-# --------------------------------
-# 4. Load movie reference images
-# --------------------------------
-
-def load_movie_embeddings(movie_folder):
-
-    embeddings = []
-
-    movie_path = (
-        BASE_DIR
-        / "movie_data"
-        / movie_folder
-    )
-
-    image_paths = sorted(
-        movie_path.glob("*.jpg")
-    )
-
-    if not image_paths:
-        print(
-            f"No reference images found in: "
-            f"{movie_path}"
-        )
-        sys.exit(1)
-
-    for image_path in image_paths:
-
-        image = Image.open(
-            image_path
-        ).convert("RGB")
-
-        embedding = get_image_embedding(
-            image
-        )
-
-        embeddings.append(
-            embedding
-        )
-
+        vision_output = model.vision_model(pixel_values=inputs["pixel_values"])
+        embeddings = model.visual_projection(vision_output.pooler_output)
+    embeddings = F.normalize(embeddings, p=2, dim=-1)
     return embeddings
 
 
 # --------------------------------
-# 5. Compare one frame against
-#    one movie
+# 3. Load & Cache Reference Movies
 # --------------------------------
+def load_movie_embeddings():
+    """Loads reference movie embeddings, using cached PyTorch tensors if available."""
+    movie_embeddings = {}
+    movie_data_dir = BASE_DIR / "movie_data"
+    cache_dir = BASE_DIR / "cache"
+    cache_dir.mkdir(exist_ok=True)
 
-def get_average_similarity(
-    unknown_embedding,
-    movie_embeddings
-):
+    for movie_folder in movie_data_dir.iterdir():
+        if not movie_folder.is_dir():
+            continue
 
-    scores = []
+        movie_name = movie_folder.name
+        cache_path = cache_dir / f"{movie_name}.pt"
 
-    for embedding in movie_embeddings:
+        # Check for cached tensor file
+        if cache_path.exists():
+            movie_embeddings[movie_name] = torch.load(cache_path, map_location=device)
+            continue
 
-        score = F.cosine_similarity(
-            unknown_embedding,
-            embedding
-        )
+        # Process images if cache doesn't exist
+        image_paths = sorted(movie_folder.glob("*.jpg"))
+        if not image_paths:
+            continue
 
-        scores.append(
-            score.item()
-        )
+        images = [Image.open(p).convert("RGB") for p in image_paths]
+        embeddings = get_image_embeddings(images)
 
-    return sum(scores) / len(scores)
+        # Save to cache for future runs
+        torch.save(embeddings, cache_path)
+        movie_embeddings[movie_name] = embeddings
 
-
-# --------------------------------
-# 6. Get frame folder from Node
-# --------------------------------
-
-if len(sys.argv) != 2:
-
-    print(
-        "Usage: python predict_movie.py "
-        "<frame_folder>"
-    )
-
-    sys.exit(1)
-
-
-frame_folder = Path(
-    sys.argv[1]
-).resolve()
+    return movie_embeddings
 
 
 # --------------------------------
-# 7. Validate frame folder
+# 4. Main Script Execution
 # --------------------------------
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print("Usage: python predict_movie.py <frame_folder>")
+        sys.exit(1)
 
-if not frame_folder.exists():
+    frame_folder = Path(sys.argv[1]).resolve()
+    if not frame_folder.exists():
+        print(f"Frame folder does not exist: {frame_folder}")
+        sys.exit(1)
 
-    print(
-        f"Frame folder does not exist: "
-        f"{frame_folder}"
-    )
+    frame_paths = sorted(frame_folder.glob("*.jpg"))
+    if not frame_paths:
+        print(f"No frames found in: {frame_folder}")
+        sys.exit(1)
 
-    sys.exit(1)
+    # Load reference movie features
+    movie_embeddings = load_movie_embeddings()
+    if not movie_embeddings:
+        print("No movie reference embeddings found.")
+        sys.exit(1)
 
+    # Process input query video frames in batch
+    query_images = [Image.open(p).convert("RGB") for p in frame_paths]
+    query_embeddings = get_image_embeddings(query_images)
 
-# --------------------------------
-# 8. Load extracted frames
-# --------------------------------
+    movie_confidence = {}
 
-frame_paths = sorted(
-    frame_folder.glob("*.jpg")
-)
+    # --------------------------------
+    # 5. Calculate Similarity Scores
+    # --------------------------------
+    for movie_name, ref_embeddings in movie_embeddings.items():
+        # Matrix multiplication gives cosine similarity matrix (Query Frames x Reference Images)
+        sim_matrix = torch.matmul(query_embeddings, ref_embeddings.T)
 
-if not frame_paths:
+        # Max similarity per query frame against reference images
+        max_sim_per_frame, _ = torch.max(sim_matrix, dim=1)
 
-    print(
-        f"No frames found in: "
-        f"{frame_folder}"
-    )
+        # Top matching average across query frames
+        overall_score = torch.mean(max_sim_per_frame).item()
+        movie_confidence[movie_name] = overall_score
 
-    sys.exit(1)
+    # Determine best match
+    predicted_movie = max(movie_confidence, key=movie_confidence.get)
+    confidence_score = movie_confidence[predicted_movie]
 
-
-print(
-    f"Processing frames from: "
-    f"{frame_folder}"
-)
-
-print(
-    f"Total frames: "
-    f"{len(frame_paths)}"
-)
-
-
-# --------------------------------
-# 9. Load reference embeddings
-# --------------------------------
-
-movie_a_embeddings = load_movie_embeddings(
-    "movie_a"
-)
-
-movie_b_embeddings = load_movie_embeddings(
-    "movie_b"
-)
-
-
-# --------------------------------
-# 10. Process every uploaded frame
-# --------------------------------
-
-movie_a_scores = []
-movie_b_scores = []
-
-
-for frame_path in frame_paths:
-
-    image = Image.open(
-        frame_path
-    ).convert("RGB")
-
-    unknown_embedding = (
-        get_image_embedding(image)
-    )
-
-    movie_a_score = (
-        get_average_similarity(
-            unknown_embedding,
-            movie_a_embeddings
-        )
-    )
-
-    movie_b_score = (
-        get_average_similarity(
-            unknown_embedding,
-            movie_b_embeddings
-        )
-    )
-
-    movie_a_scores.append(
-        movie_a_score
-    )
-
-    movie_b_scores.append(
-        movie_b_score
-    )
-
-    print(
-        f"{frame_path.name} -> "
-        f"Movie A: {movie_a_score:.4f}, "
-        f"Movie B: {movie_b_score:.4f}"
-    )
-
-
-# --------------------------------
-# 11. Calculate overall scores
-# --------------------------------
-
-final_movie_a_score = (
-    sum(movie_a_scores)
-    / len(movie_a_scores)
-)
-
-final_movie_b_score = (
-    sum(movie_b_scores)
-    / len(movie_b_scores)
-)
-
-
-# --------------------------------
-# 12. Final prediction
-# --------------------------------
-
-print(
-    "\n=============================="
-)
-
-print(
-    "FINAL RESULT"
-)
-
-print(
-    "=============================="
-)
-
-print(
-    f"Movie A overall score: "
-    f"{final_movie_a_score:.4f}"
-)
-
-print(
-    f"Movie B overall score: "
-    f"{final_movie_b_score:.4f}"
-)
-
-
-if final_movie_a_score > final_movie_b_score:
-
-    predicted_movie = "Movie A"
-
-else:
-
-    predicted_movie = "Movie B"
-
-
-print(
-    f"Predicted Movie: "
-    f"{predicted_movie}"
-)
-
-
-# Machine-readable output for Node.js
-print(
-    f"PREDICTION:{predicted_movie}"
-)
+    # --------------------------------
+    # 6. Machine-Readable Node Outputs
+    # --------------------------------
+    print(f"PREDICTION:{predicted_movie}")
+    print(f"CONFIDENCE:{confidence_score:.4f}")
