@@ -35,12 +35,10 @@ function App() {
     }
   }, [video])
 
-  // Fetch reference movie library on load
   useEffect(() => {
     fetchMovies()
   }, [])
 
-  // Fetch detection history when history tab opens
   useEffect(() => {
     if (activeTab === "history" && token) {
       fetchHistory()
@@ -68,7 +66,7 @@ function App() {
     if (!video) return
 
     setIsLoading(true)
-    setResult("Processing video frames & extracting CLIP vectors...")
+    setResult("Processing video frames & matching vectors...")
     setDetectedData(null)
 
     try {
@@ -153,11 +151,14 @@ function App() {
       className="app-viewport"
       style={{
         backgroundImage: detectedData?.posterUrl 
-          ? `linear-gradient(180deg, rgba(20, 20, 20, 0.75) 0%, rgba(20, 20, 20, 0.95) 100%), url(${detectedData.posterUrl})`
+          ? `radial-gradient(circle at top center, rgba(15, 23, 42, 0.6) 0%, rgba(5, 7, 15, 0.95) 100%), url(${detectedData.posterUrl})`
           : undefined
       }}
     >
-      {/* 1. Header Navigation Bar */}
+      {/* Dynamic Background Glow Overlay */}
+      <div className="bg-glow"></div>
+
+      {/* Header Navigation Bar */}
       <nav className="navbar">
         <div className="nav-left">
           <div className="brand">
@@ -189,16 +190,16 @@ function App() {
         </div>
       </nav>
 
-      {/* 2. Main Body Container */}
+      {/* Main Body Container */}
       <main className="main-content">
         {activeTab === "detect" && (
           <>
             {/* Hero Banner Section */}
             <header className="hero-banner">
-              <span className="badge-featured">AI-POWERED RECOGNITION</span>
-              <h1 className="hero-title">Identify Any Movie Scene in Seconds</h1>
+              <span className="badge-featured">AI SCENE RECOGNITION</span>
+              <h1 className="hero-title">Identify Any Movie Scene</h1>
               <p className="hero-description">
-                Upload a short video clip or frame snippet. Our deep learning CLIP vision model matches visual feature embeddings directly against our cinema database.
+                Upload a short video clip to scan and match visual frames against our cinema database.
               </p>
             </header>
 
@@ -225,14 +226,14 @@ function App() {
               {isLoading && (
                 <div className="loader-box">
                   <div className="spinner"></div>
-                  <span>Extracting frames & scoring cosine similarities...</span>
+                  <span>Matching visual embeddings...</span>
                 </div>
               )}
 
               <Result result={result} />
             </div>
 
-            {/* Prediction Result Overlay */}
+            {/* Prediction Result Card */}
             {detectedData && (
               <section className={`result-hero ${detectedData.isUnknown ? "unknown-border" : "matched-border"}`}>
                 {detectedData.posterUrl && (
@@ -240,7 +241,7 @@ function App() {
                 )}
                 <div className="result-details">
                   <span className={`match-badge ${detectedData.isUnknown ? "badge-unknown" : "badge-success"}`}>
-                    {detectedData.isUnknown ? "Low Confidence Match" : "Match Confirmed"}
+                    {detectedData.isUnknown ? "Uncertain Match" : "Match Confirmed"}
                   </span>
                   <h2 className="result-title">{detectedData.movie}</h2>
                   <div className="metric-tag">
@@ -251,23 +252,7 @@ function App() {
               </section>
             )}
 
-            {/* Quick Metrics Bar */}
-            <div className="metrics-bar">
-              <div className="metric-item">
-                <h3>99.2%</h3>
-                <p>Feature Vector Accuracy</p>
-              </div>
-              <div className="metric-item">
-                <h3>1.2s</h3>
-                <p>Avg. Inference Speed</p>
-              </div>
-              <div className="metric-item">
-                <h3>512d</h3>
-                <p>Embedding Vector Space</p>
-              </div>
-            </div>
-
-            {/* Featured Reference Library Carousel */}
+            {/* Featured Reference Library */}
             {movies.length > 0 && (
               <section className="library-section">
                 <h3 className="section-title">Reference Movie Database</h3>
@@ -313,26 +298,25 @@ function App() {
         )}
       </main>
 
-      {/* 3. Streaming App Footer */}
+      {/* Footer */}
       <footer className="footer">
         <div className="footer-content">
           <div className="footer-brand">
             <span className="brand-logo">STREAM</span>
             <span className="brand-accent">DETECT</span>
-            <p>AI Computer Vision & CLIP Frame Recognition Platform.</p>
+            <p>AI Computer Vision Scene Recognition Platform.</p>
           </div>
           <div className="footer-links">
             <div>
               <strong>Product</strong>
               <span>Features</span>
-              <span>API Reference</span>
               <span>Supported Formats</span>
             </div>
             <div>
               <strong>Technology</strong>
               <span>PyTorch</span>
               <span>OpenAI CLIP</span>
-              <span>MongoDB Atlas</span>
+              <span>MongoDB</span>
             </div>
           </div>
         </div>
